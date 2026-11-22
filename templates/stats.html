@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Статистика теста {{ test_id }}</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+            padding: 40px 20px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .card {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+
+        h1 {
+            color: #111827;
+            font-size: 1.8rem;
+        }
+
+        .student-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 18px;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            text-decoration: none;
+            color: inherit;
+            background-color: #ffffff;
+            transition: all 0.2s;
+        }
+
+            .student-row:hover {
+                border-color: #2563eb;
+                background-color: #eff6ff;
+                transform: translateY(-1px);
+            }
+
+        .student-name {
+            font-weight: 600;
+            color: #111827;
+            font-size: 1.05rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .badge-pending {
+            font-size: 0.75rem;
+            background-color: #fef3c7;
+            color: #b45309;
+            border: 1px solid #fcd34d;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-weight: 600;
+        }
+
+        .student-score {
+            font-weight: 700;
+            color: #2563eb;
+            font-size: 1.1rem;
+        }
+
+        .btn-back {
+            display: inline-block;
+            padding: 10px 18px;
+            background-color: #2563eb;
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+
+            .btn-back:hover {
+                background-color: #1d4ed8;
+            }
+
+        .hint {
+            font-size: 0.95rem;
+            color: #6b7280;
+            margin-bottom: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Статистика теста (ID: {{ test_id }})</h1>
+            <a href="/" class="btn-back">Назад в кабинет</a>
+        </div>
+
+        <div class="card">
+            {% if results %}
+            <div class="hint">Нажмите на ученика, чтобы посмотреть подробный разбор и проверить развернутые ответы:</div>
+            {% for r in results %}
+            <a href="/stats/{{ test_id }}/student/{{ r.id }}" class="student-row">
+                <div>
+                    <div class="student-name">
+                        {{ r.student_name }}
+                        {% if r.needs_review %}
+                        <span class="badge-pending">Требует проверки</span>
+                        {% endif %}
+                    </div>
+                    <div style="font-size: 0.85rem; color: #6b7280; margin-top: 2px;">
+                        Зачтено: {{ r.correct_count }} из {{ r.total_questions }}
+                    </div>
+                </div>
+                <div class="student-score">
+                    {{ r.score }}% &rarr;
+                </div>
+            </a>
+            {% endfor %}
+            {% else %}
+            <p style="color: #6b7280;">Пока никто не проходил этот тест.</p>
+            {% endif %}
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Кабинет преподавателя</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+            padding: 20px 12px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .header {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 20px;
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            padding: 16px;
+            border-radius: 12px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+        }
+
+        @media (min-width: 540px) {
+            .header {
+                flex-direction: row;
+                justify-content: space-between;
+                align-items: center;
+                padding: 20px 24px;
+            }
+        }
+
+        .card {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+            margin-bottom: 20px;
+        }
+
+        h1, h2 {
+            color: #111827;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+        }
+
+        h2 {
+            font-size: 1.25rem;
+            margin-bottom: 14px;
+        }
+
+        .form-group {
+            margin-bottom: 14px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+
+        textarea, select, input {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1px solid #d1d5db;
+            border-radius: 10px;
+            font-size: 1rem;
+            outline: none;
+        }
+
+        textarea {
+            height: 110px;
+            resize: vertical;
+        }
+
+        .btn {
+            display: inline-block;
+            padding: 10px 14px;
+            background-color: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 0.9rem;
+            text-align: center;
+            transition: background-color 0.2s;
+        }
+
+            .btn:hover {
+                background-color: #1d4ed8;
+            }
+
+        .btn-outline {
+            background-color: transparent;
+            color: #2563eb;
+            border: 1px solid #2563eb;
+        }
+
+            .btn-outline:hover {
+                background-color: #eff6ff;
+            }
+
+        .btn-secondary {
+            background-color: #4b5563;
+        }
+
+            .btn-secondary:hover {
+                background-color: #374151;
+            }
+
+        .test-item {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding: 16px 0;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+            .test-item:last-child {
+                border-bottom: none;
+            }
+
+        @media (min-width: 580px) {
+            .test-item {
+                flex-direction: row;
+                justify-content: space-between;
+                align-items: center;
+            }
+        }
+
+        .test-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+            .test-actions .btn {
+                flex: 1;
+                min-width: 80px;
+            }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Кабинет преподавателя</h1>
+            <div>
+                <span>Привет, <strong>{{ user }}</strong>!</span>
+                <a href="/logout" style="margin-left: 12px; color: #dc2626; text-decoration: none; font-weight: 600;">Выйти</a>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Создать новый тест</h2>
+            <form action="/generate-test" method="post">
+                <div class="form-group">
+                    <label>Текст конспекта или темы:</label>
+                    <textarea name="text" required placeholder="Вставьте сюда текст, по которому ИИ сгенерирует вопросы..."></textarea>
+                </div>
+                <div style="display: flex; gap: 12px; flex-direction: column;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label>Вопросов с выбором ответа:</label>
+                        <input type="number" name="num_questions" value="3" min="0" max="15">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label>Вопросов с развернутым ответом (проверяет преподаватель):</label>
+                        <input type="number" name="num_open_questions" value="1" min="0" max="10">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label>Сложность:</label>
+                        <select name="difficulty">
+                            <option value="простой">Простой</option>
+                            <option value="средний" selected>Средний</option>
+                            <option value="сложный">Сложный</option>
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="btn" style="width: 100%; margin-top: 16px; padding: 14px;">Сгенерировать тест</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>Мои тесты</h2>
+            {% if my_tests %}
+            {% for test in my_tests %}
+            <div class="test-item">
+                <div>
+                    <strong>Тест ID: {{ test.id }}</strong>
+                    <div style="font-size: 0.85rem; color: #6b7280; margin-top: 2px;">Вопросов: {{ test.questions_count }}</div>
+                </div>
+                <div class="test-actions">
+                    <a href="/view-test/{{ test.id }}" class="btn btn-secondary">Обзор</a>
+                    <a href="/quiz/{{ test.id }}" target="_blank" class="btn btn-outline">Ссылка</a>
+                    <a href="/stats/{{ test.id }}" class="btn">Статистика</a>
+                </div>
+            </div>
+            {% endfor %}
+            {% else %}
+            <p style="color: #6b7280;">У вас пока нет созданных тестов.</p>
+            {% endif %}
+        </div>
+    </div>
+</body>
+</html>
