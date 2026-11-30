@@ -14,9 +14,15 @@ templates = Jinja2Templates(directory="templates")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "tests.db")
 
-# Берёт ключ из переменных окружения, а при локальном запуске использует указанный здесь
-GEMINI_KEY = os.getenv("GEMINI_API_KEY")
-client = genai.Client(api_key=GEMINI_KEY, http_options={"api_version": "v1beta"})
+# Берёт ключ из переменных окружения Render, а при локальном запуске использует указанный здесь
+PROXYAPI_KEY = os.getenv("PROXYAPI_KEY")
+client = genai.Client(
+    api_key=PROXYAPI_KEY,
+    http_options={
+        "base_url": "https://api.proxyapi.ru",
+        "api_version": "v1beta",
+    },
+)
 
 # Инициализация БД
 def init_db():
@@ -58,7 +64,21 @@ def init_db():
 
     cursor.execute("PRAGMA table_info(results)")
     res_columns = [column[1] for column in cursor.fetchall()]
-    if "grades_json" not in res_columns:
+    if "correct_count" not in res_columns or "total_questions" not in res_columns:
+        cursor.execute("DROP TABLE results")
+        cursor.execute("""
+            CREATE TABLE results (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                test_id TEXT NOT NULL,
+                student_name TEXT NOT NULL,
+                score INTEGER NOT NULL,
+                correct_count INTEGER NOT NULL,
+                total_questions INTEGER NOT NULL,
+                answers_json TEXT DEFAULT '{}',
+                grades_json TEXT DEFAULT '{}'
+            )
+        """)
+    elif "grades_json" not in res_columns:
         cursor.execute("ALTER TABLE results ADD COLUMN grades_json TEXT DEFAULT '{}'")
     
     conn.commit()
@@ -169,8 +189,8 @@ async def generate_test(
 
     prompt = f"""
     Проанализируй следующий конспект и составь по нему тест:
-    - Вопросов с выбором ответа (type: "choice"): {num_questions}
-    - Вопросов с развернутым ответом (type: "open"): {num_open_questions}
+- Вопросов с выбором ответа (type: "choice"): {num_questions}
+- Вопросов с развернутым ответом (type: "open"): {num_open_questions}
     Уровень сложности: {difficulty}.
     
     Конспект:
@@ -179,7 +199,7 @@ async def generate_test(
     Верни ответ СТРОГО в формате валидного JSON-массива без какого-либо лишнего текста, пояснений или разметки markdown.
     У каждого вопроса должен быть уникальный числовой "id" (1, 2, 3...).
     Формат элементов массива:
-    - Для вопроса с выбором ответа:
+- Для вопроса с выбором ответа:
       {{
           "id": 1,
           "type": "choice",
@@ -187,7 +207,7 @@ async def generate_test(
           "options": ["Вариант 1", "Вариант 2", "Вариант 3", "Вариант 4"],
           "correct": "Правильный вариант"
       }}
-    - Для вопроса с развернутым ответом:
+- Для вопроса с развернутым ответом:
       {{
           "id": 2,
           "type": "open",
