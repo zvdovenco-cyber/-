@@ -24,8 +24,7 @@ MIN_PDF_TEXT_CHARS = 30
 # Берёт ключ из переменных окружения Render, а при локальном запуске использует указанный здесь
 PROXYAPI_KEY = os.getenv("PROXYAPI_KEY")
 client = genai.Client(
-    api_key= os.getenv("PROXYAPI_KEY", "sk-CYYiOL3jnHNppKc3f7BT5VGT9E3PTLwB")
-,
+    api_key=PROXYAPI_KEY,
     http_options={
         "base_url": "https://api.proxyapi.ru",
         "api_version": "v1beta",
