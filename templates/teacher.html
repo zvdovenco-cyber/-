@@ -128,6 +128,45 @@
                 background-color: #374151;
             }
 
+        .error-box {
+            background-color: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #b91c1c;
+            padding: 12px 14px;
+            border-radius: 10px;
+            margin-bottom: 16px;
+            font-size: 0.95rem;
+        }
+
+        .divider {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #9ca3af;
+            font-size: 0.85rem;
+            margin: 16px 0;
+        }
+
+            .divider::before,
+            .divider::after {
+                content: "";
+                flex: 1;
+                height: 1px;
+                background-color: #e5e7eb;
+            }
+
+        input[type="file"] {
+            padding: 10px 12px;
+            background-color: #f9fafb;
+            cursor: pointer;
+        }
+
+        .hint {
+            font-size: 0.82rem;
+            color: #6b7280;
+            margin-top: 6px;
+        }
+
         .test-item {
             display: flex;
             flex-direction: column;
@@ -172,10 +211,20 @@
 
         <div class="card">
             <h2>Создать новый тест</h2>
-            <form action="/generate-test" method="post">
+            {% if error %}
+            <div class="error-box">{{ error }}</div>
+            {% endif %}
+            <form action="/generate-test" method="post" enctype="multipart/form-data" id="generate-form">
                 <div class="form-group">
                     <label>Текст конспекта или темы:</label>
-                    <textarea name="text" required placeholder="Вставьте сюда текст, по которому ИИ сгенерирует вопросы..."></textarea>
+                    <textarea name="text" id="source-text" placeholder="Вставьте сюда текст, по которому ИИ сгенерирует вопросы..."></textarea>
+                    <div class="hint">Можно оставить пустым, если прикрепляете файл ниже.</div>
+                </div>
+                <div class="divider">или</div>
+                <div class="form-group">
+                    <label>Файл с конспектом:</label>
+                    <input type="file" name="file" id="source-file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+                    <div class="hint">Поддерживаются Word (.docx) и PDF с текстовым слоем, до 10 МБ. Сканы без распознанного текста не подойдут.</div>
                 </div>
                 <div style="display: flex; gap: 12px; flex-direction: column;">
                     <div class="form-group" style="margin-bottom: 0;">
@@ -220,5 +269,20 @@
             {% endif %}
         </div>
     </div>
+    <script>
+        const form = document.getElementById('generate-form');
+        if (form) {
+            form.addEventListener('submit', function (event) {
+                const text = document.getElementById('source-text').value.trim();
+                const fileInput = document.getElementById('source-file');
+                const hasFile = fileInput.files && fileInput.files.length > 0;
+
+                if (!text && !hasFile) {
+                    event.preventDefault();
+                    alert('Вставьте текст конспекта или прикрепите файл .docx / .pdf.');
+                }
+            });
+        }
+    </script>
 </body>
 </html>

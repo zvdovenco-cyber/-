@@ -3,7 +3,8 @@ import json
 import sqlite3
 import uuid
 import os
-from fastapi import FastAPI, Request, Form, Response
+from io import BytesIO
+from fastapi import FastAPI, Request, Form, Response, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from google import genai
@@ -14,10 +15,17 @@ templates = Jinja2Templates(directory="templates")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "tests.db")
 
+# Максимальный размер загружаемого файла с конспектом (10 МБ)
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+SUPPORTED_EXTENSIONS = (".docx", ".pdf")
+# Если из PDF извлеклось меньше символов, скорее всего это скан без текстового слоя
+MIN_PDF_TEXT_CHARS = 30
+
 # Берёт ключ из переменных окружения Render, а при локальном запуске использует указанный здесь
 PROXYAPI_KEY = os.getenv("PROXYAPI_KEY")
 client = genai.Client(
-    api_key=PROXYAPI_KEY,
+    api_key= os.getenv("PROXYAPI_KEY", "sk-CYYiOL3jnHNppKc3f7BT5VGT9E3PTLwB")
+,
     http_options={
         "base_url": "https://api.proxyapi.ru",
         "api_version": "v1beta",
@@ -101,6 +109,129 @@ def get_current_user(request: Request):
         return None
     return username
 
+def extract_text_from_docx(data: bytes) -> str:
+    """Извлекает текст из документа Word (.docx), включая таблицы."""
+    try:
+        from docx import Document
+    except ImportError:
+        raise ValueError(
+            "На сервере не установлена библиотека python-docx. "
+            "Установите зависимости командой: pip install -r requirements.txt"
+        )
+
+    document = Document(BytesIO(data))
+    parts = [paragraph.text for paragraph in document.paragraphs]
+
+    for table in document.tables:
+        for row in table.rows:
+            cells = [cell.text.strip() for cell in row.cells]
+            line = " | ".join(cell for cell in cells if cell)
+            if line:
+                parts.append(line)
+
+    return "\n".join(parts)
+
+def extract_text_from_pdf(data: bytes) -> str:
+    """Извлекает текст из PDF. Работает только с файлами, у которых есть текстовый слой."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        raise ValueError(
+            "На сервере не установлена библиотека pypdf. "
+            "Установите зависимости командой: pip install -r requirements.txt"
+        )
+
+    try:
+        reader = PdfReader(BytesIO(data))
+    except Exception:
+        raise ValueError("Не удалось открыть PDF: файл повреждён или не является PDF-документом.")
+
+    if reader.is_encrypted:
+        try:
+            reader.decrypt("")
+        except Exception:
+            raise ValueError("PDF защищён паролем. Сохраните копию без пароля и попробуйте снова.")
+
+    pages = []
+    for page in reader.pages:
+        try:
+            pages.append(page.extract_text() or "")
+        except Exception:
+            pages.append("")
+
+    text = "\n".join(pages)
+    if len(text.strip()) < MIN_PDF_TEXT_CHARS:
+        raise ValueError(
+            "В PDF не найден текстовый слой — вероятно, это скан или фотография. "
+            "Такой файл нужно распознать (OCR) или вставить текст конспекта вручную."
+        )
+
+    return text
+
+def extract_text_from_upload(filename: str, data: bytes) -> str:
+    """Возвращает текст конспекта из загруженного файла .docx или .pdf."""
+    ext = os.path.splitext(filename or "")[1].lower()
+
+    if ext == ".docx":
+        if data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+            raise ValueError(
+                "Файл на самом деле в старом формате .doc, хотя у него расширение .docx. "
+                "Откройте его в Word и сохраните как «Документ Word (*.docx)»."
+            )
+        if not data.startswith(b"PK"):
+            raise ValueError(
+                "Файл не является документом Word (.docx): он повреждён или переименован из другого формата."
+            )
+        try:
+            text = extract_text_from_docx(data)
+        except ValueError:
+            raise
+        except Exception as error:
+            print(f"ОШИБКА ЧТЕНИЯ DOCX: {error!r}")
+            raise ValueError("Не удалось прочитать DOCX: файл повреждён или имеет неверный формат.")
+    elif ext == ".pdf":
+        if not data.lstrip()[:4].startswith(b"%PDF"):
+            raise ValueError("Файл не является PDF: он повреждён или переименован из другого формата.")
+        text = extract_text_from_pdf(data)
+    elif ext == ".doc":
+        raise ValueError("Старый формат .doc не поддерживается. Сохраните документ как .docx и загрузите его снова.")
+    else:
+        raise ValueError("Неподдерживаемый формат файла. Загрузите документ в формате .docx или .pdf.")
+
+    if not text.strip():
+        raise ValueError("В файле не найден текст. Проверьте документ или вставьте конспект вручную.")
+
+    return text.strip()
+
+def get_teacher_context(username: str) -> dict:
+    """Данные для страницы преподавателя: список его тестов."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, questions_json FROM tests WHERE teacher_username = ?", (username,))
+    rows = cursor.fetchall()
+    conn.close()
+
+    my_tests = [
+        {"id": row[0], "questions_count": len(json.loads(row[1]))}
+        for row in rows
+    ]
+    return {"user": username, "my_tests": my_tests}
+
+def render_teacher_page(request: Request, username: str, error: str | None = None, status_code: int = 200):
+    context = get_teacher_context(username)
+    if error:
+        context["error"] = error
+    return templates.TemplateResponse(
+        request=request,
+        name="teacher.html",
+        context=context,
+        status_code=status_code,
+    )
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
 @app.get("/reset-session")
 async def reset_session():
     response = RedirectResponse(url="/register", status_code=303)
@@ -159,30 +290,54 @@ async def teacher_page(request: Request):
         response.delete_cookie("user")
         return response
 
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, questions_json FROM tests WHERE teacher_username = ?", (user,))
-    rows = cursor.fetchall()
-    conn.close()
-
-    my_tests = [
-        {"id": r[0], "questions_count": len(json.loads(r[1]))}
-        for r in rows
-    ]
-
-    return templates.TemplateResponse(request=request, name="teacher.html", context={"user": user, "my_tests": my_tests})
+    return render_teacher_page(request, user)
 
 @app.post("/generate-test", response_class=HTMLResponse)
 async def generate_test(
     request: Request, 
-    text: str = Form(...),
+    text: str = Form(""),
     num_questions: int = Form(3),
     num_open_questions: int = Form(1),
-    difficulty: str = Form("средний")
+    difficulty: str = Form("средний"),
+    file: UploadFile | None = File(None)
 ):
     user = get_current_user(request)
     if not user:
         return RedirectResponse(url="/login")
+
+    source_text = (text or "").strip()
+
+    if file is not None and file.filename:
+        try:
+            file_data = await file.read()
+        except Exception:
+            return render_teacher_page(request, user, "Не удалось прочитать загруженный файл. Попробуйте ещё раз.", 400)
+        finally:
+            await file.close()
+
+        if not file_data:
+            return render_teacher_page(request, user, "Загруженный файл пустой.", 400)
+
+        if len(file_data) > MAX_UPLOAD_BYTES:
+            return render_teacher_page(
+                request, user,
+                f"Файл слишком большой: максимум {MAX_UPLOAD_BYTES // (1024 * 1024)} МБ.",
+                400
+            )
+
+        try:
+            file_text = extract_text_from_upload(file.filename, file_data)
+        except ValueError as error:
+            return render_teacher_page(request, user, str(error), 400)
+
+        source_text = f"{source_text}\n\n{file_text}".strip() if source_text else file_text
+
+    if not source_text:
+        return render_teacher_page(
+            request, user,
+            "Вставьте текст конспекта или прикрепите файл .docx / .pdf.",
+            400
+        )
 
     if num_questions <= 0 and num_open_questions <= 0:
         num_questions = 1
@@ -194,7 +349,7 @@ async def generate_test(
     Уровень сложности: {difficulty}.
     
     Конспект:
-    {text}
+    {source_text}
     
     Верни ответ СТРОГО в формате валидного JSON-массива без какого-либо лишнего текста, пояснений или разметки markdown.
     У каждого вопроса должен быть уникальный числовой "id" (1, 2, 3...).
@@ -247,7 +402,11 @@ async def generate_test(
 
     except Exception as e:
         print(f"ОШИБКА ГЕНЕРАЦИИ: {e}")
-        return RedirectResponse(url="/", status_code=303)
+        return render_teacher_page(
+            request, user,
+            "Не удалось сгенерировать тест. Проверьте текст конспекта и попробуйте ещё раз.",
+            502
+        )
 
 @app.get("/view-test/{test_id}", response_class=HTMLResponse)
 async def view_test_details(request: Request, test_id: str):
