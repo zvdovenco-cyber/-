@@ -3,3 +3,5 @@ uvicorn
 jinja2
 python-multipart
 google-genai
+python-docx
+pypdf
